@@ -6,7 +6,7 @@ import { lookupOaPdfWithFallbacks } from "../utils/unpaywall.js";
 import { downloadAndUploadPdf } from "../utils/pdf-uploader.js";
 import { mapWithConcurrency, createCancellationToken } from "../utils/concurrency.js";
 import { fetchAllPages } from "../utils/pagination.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "find_and_attach_pdfs",
@@ -51,10 +51,12 @@ export async function handleFindAndAttachPdfs(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = FindAndAttachPdfsSchema.parse(args);
-  const { item_keys, collection_key, skip_if_attachment_exists, dry_run } =
-    parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
+  const { parsed, lib } = parseLibraryArgs(
+    FindAndAttachPdfsSchema,
+    args,
+    defaultLibrary
+  );
+  const { item_keys, collection_key, skip_if_attachment_exists, dry_run } = parsed;
 
   // Validate: exactly one of item_keys or collection_key
   if (item_keys && collection_key) {

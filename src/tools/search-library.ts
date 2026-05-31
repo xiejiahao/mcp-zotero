@@ -3,7 +3,7 @@ import { ZoteroApiInterface, ZoteroItemData, isZoteroApiError } from "../types/z
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { formatCreators } from "../utils/item-formatter.js";
 import { logger } from "../utils/logger.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "search_library",
@@ -49,10 +49,8 @@ export async function handleSearchLibrary(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = SearchSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(SearchSchema, args, defaultLibrary);
   const { query, sort, direction, limit } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   const params: Record<string, string | number> = {
     sort,
     direction,

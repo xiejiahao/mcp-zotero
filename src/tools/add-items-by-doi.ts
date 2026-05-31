@@ -7,7 +7,7 @@ import { logger } from "../utils/logger.js";
 import { lookupOaPdf } from "../utils/unpaywall.js";
 import { downloadAndUploadPdf } from "../utils/pdf-uploader.js";
 import { mapWithConcurrency, createCancellationToken } from "../utils/concurrency.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "add_items_by_doi",
@@ -132,10 +132,8 @@ export async function handleAddItemsByDoi(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = AddItemsByDoiSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(AddItemsByDoiSchema, args, defaultLibrary);
   const { dois, collection_key, tags, auto_attach_pdf } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   if (dois.length === 0) {
     return formatErrorResponse("At least one DOI is required");
   }

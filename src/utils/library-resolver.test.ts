@@ -65,12 +65,6 @@ describe("resolveLibrary", () => {
     ).toEqual({ type: "group", id: "9999999" });
   });
 
-  it("rejects invalid library_type (defensive runtime check)", () => {
-    expect(() =>
-      resolveLibrary({ library_type: "project" }, defaultUserLibrary)
-    ).toThrow("Invalid library_type 'project'");
-  });
-
   it("rejects invalid defaults.type (defensive runtime check)", () => {
     expect(() =>
       // @ts-expect-error — deliberately passing an invalid type

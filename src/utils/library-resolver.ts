@@ -30,105 +30,83 @@ export const libraryParamsSchema = {
   library_type: z
     .enum(["user", "group"])
     .optional()
-    .describe(
-      "Optional. Override the server-configured library for this call only " +
-        "('user' or 'group'). When omitted, uses the server default."
-    ),
+    .describe("Optional library type override ('user' or 'group')."),
   library_id: z
     .string()
     .min(1, "library_id must not be empty")
     .optional()
-    .describe(
-      "Optional. Numeric Zotero library ID (as a string). Required when " +
-        "library_type differs from the server default and no matching default " +
-        "ID is available."
-    ),
+    .describe("Optional library ID override (numeric string)."),
 } as const;
 
 /**
- * Loose shape accepted by `resolveLibrary`.
- *
- * Kept loose (`string` for `library_type`) so handlers that invoke the
- * resolver before zod has had a chance to narrow the type still type-check,
- * and so defensive callers/tests can exercise the runtime validation.
- * Tool handlers should normally pass the zod-parsed result, which will
- * already conform to `LibraryType`.
+ * Per-call overrides accepted by `resolveLibrary`. Tool handlers always pass
+ * the zod-parsed result of `Schema.parse(args)`, so the type here is tight
+ * rather than `string` — there is no caller path that bypasses zod.
  */
 export interface LibraryArgs {
-  library_type?: string;
+  library_type?: LibraryType;
   library_id?: string;
+}
+
+/**
+ * Compute the effective library ID when the caller didn't supply one.
+ *
+ *   (type, defaults.type)        →  result
+ *   ────────────────────────────────────────────────────────────────
+ *   same                         →  defaults.id
+ *   user, group                  →  ZOTERO_USER_ID env, else throw
+ *   group, user                  →  always throw (no group-id fallback)
+ */
+function resolveIdFallback(type: LibraryType, defaults: LibraryContext): string {
+  if (type === defaults.type) {
+    return defaults.id;
+  }
+  if (type === "user") {
+    const envUserId = process.env.ZOTERO_USER_ID;
+    if (envUserId) return envUserId;
+    throw new Error(
+      "library_type='user' override requires library_id (or ZOTERO_USER_ID env " +
+        "set on the server) when the server default targets a group library."
+    );
+  }
+  // type === "group" and defaults.type === "user"
+  throw new Error(
+    "library_type='group' override requires library_id — group library IDs are " +
+      "distinct from user IDs and the server has no group default."
+  );
 }
 
 /**
  * Resolve the library a tool call should target.
  *
  * Precedence: per-call args > server defaults > ZOTERO_USER_ID env (only for
- * the user-override-against-group-default edge case).
+ * the user-override-against-group-default edge case, handled in
+ * `resolveIdFallback`).
  *
- * Throws a specific, actionable error when the args under-specify (e.g. a
- * group-type override without an id) rather than silently misrouting.
+ * Throws a specific, actionable error when the args under-specify rather than
+ * silently misrouting.
  */
 export function resolveLibrary(
   args: LibraryArgs,
   defaults: LibraryContext
 ): LibraryContext {
-  // Defensive (1): even though `defaults.type` is typed `LibraryType`, a
-  // caller could bypass that by constructing the object loosely. Be loud.
+  // `defaults` is constructed in server.ts from raw env (no zod). Guard
+  // against a regression in that builder silently misrouting every call.
   if (defaults.type !== "user" && defaults.type !== "group") {
     throw new Error(
       `Server defaults.type '${defaults.type}' is invalid — expected 'user' or 'group'.`
     );
   }
-
-  // Defensive (2): caller may bypass zod and pass an invalid args.library_type.
-  if (
-    args.library_type !== undefined &&
-    args.library_type !== "user" &&
-    args.library_type !== "group"
-  ) {
-    throw new Error(
-      `Invalid library_type '${args.library_type}'. Must be 'user' or 'group'.`
-    );
-  }
-
-  const type: LibraryType = (args.library_type as LibraryType | undefined) ?? defaults.type;
-  let id = args.library_id;
-
+  const type: LibraryType = args.library_type ?? defaults.type;
+  const id = args.library_id ?? resolveIdFallback(type, defaults);
   if (!id) {
-    if (type === defaults.type) {
-      // Per-call type matches server default → fall back to default id.
-      id = defaults.id;
-    } else if (type === "user") {
-      // User-typed override against a group-typed server default.
-      // Allow falling back to ZOTERO_USER_ID so a group-default server can
-      // still serve user-library calls via per-call override.
-      const fallback = process.env.ZOTERO_USER_ID;
-      if (!fallback) {
-        throw new Error(
-          "library_type='user' override requires library_id (or ZOTERO_USER_ID " +
-            "env set on the server) when the server default targets a group library."
-        );
-      }
-      id = fallback;
-    } else {
-      // Group-typed override against a user-typed default: caller must supply
-      // the group ID — there is no sensible env fallback (group IDs are
-      // distinct from user IDs).
-      throw new Error(
-        "library_type='group' override requires library_id — " +
-          "group library IDs are distinct from user IDs and the server has no group default."
-      );
-    }
-  }
-
-  // Final guard: even after fallback, id must be non-empty.
-  if (!id) {
+    // Unreachable in normal flow — server.ts rejects an empty defaults.id at
+    // startup. Guard kept for callers that construct LibraryContext loosely.
     throw new Error(
       "library_id could not be resolved. Pass library_id explicitly, or set " +
         "ZOTERO_LIBRARY_ID (or ZOTERO_USER_ID) env on the server."
     );
   }
-
   return { type, id };
 }
 
@@ -141,4 +119,21 @@ export function resolveLibrary(
  */
 export function libraryApiPath(lib: LibraryContext): string {
   return `${lib.type}s/${lib.id}`;
+}
+
+/**
+ * Convenience: parse a tool's args with zod and resolve the library in one step.
+ *
+ * The 14 tool handlers all share the same preamble — `Schema.parse(args)`,
+ * then `resolveLibrary(parsed, defaultLibrary)`. This helper consolidates the
+ * pattern so adding a new tool needs one line instead of two and the contract
+ * lives in one place.
+ */
+export function parseLibraryArgs<T extends LibraryArgs>(
+  schema: z.ZodType<T>,
+  args: Record<string, unknown>,
+  defaults: LibraryContext
+): { parsed: T; lib: LibraryContext } {
+  const parsed = schema.parse(args);
+  return { parsed, lib: resolveLibrary(parsed, defaults) };
 }

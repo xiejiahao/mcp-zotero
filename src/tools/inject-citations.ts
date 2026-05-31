@@ -3,7 +3,7 @@ import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { injectCitations } from "../citation-injector/injector.js";
 import { logger } from "../utils/logger.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "inject_citations",
@@ -57,10 +57,8 @@ export async function handleInjectCitations(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = InjectCitationsSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(InjectCitationsSchema, args, defaultLibrary);
   const { file_path, style } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   if (!file_path.endsWith(".docx")) {
     return formatErrorResponse("File must be a .docx file", {
       file_path,

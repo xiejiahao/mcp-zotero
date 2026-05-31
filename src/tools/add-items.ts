@@ -9,7 +9,7 @@ import {
   TITLE_FIELD_NAME,
   ZoteroItemType,
 } from "../utils/zotero-item-types.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 const CreatorSchema = z
   .object({
@@ -120,10 +120,8 @@ export async function handleAddItems(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = AddItemsSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(AddItemsSchema, args, defaultLibrary);
   const { items, collection_key, tags } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   const payloads = items.map((item) => {
     const { itemType, title, creators, ...fields } = item;
     const titleFieldName =

@@ -3,7 +3,7 @@ import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
 import { fetchAllPages } from "../utils/pagination.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "get_collections",
@@ -25,10 +25,8 @@ export async function handleGetCollections(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = GetCollectionsSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(GetCollectionsSchema, args, defaultLibrary);
   const { include_trashed } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   try {
     const { items: allCollections } = await fetchAllPages((params) =>
       zoteroApi.library(lib.type, lib.id).collections().get(params)

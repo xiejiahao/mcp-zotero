@@ -3,7 +3,7 @@ import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
 import { downloadAndUploadPdf } from "../utils/pdf-uploader.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "import_pdf_to_zotero",
@@ -47,10 +47,12 @@ export async function handleImportPdfToZotero(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = ImportPdfSchema.parse(args);
-  const { url, filename, title, content_type, parent_item, collections, tags } =
-    parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
+  const { parsed, lib } = parseLibraryArgs(
+    ImportPdfSchema,
+    args,
+    defaultLibrary
+  );
+  const { url, filename, title, content_type, parent_item, collections, tags } = parsed;
 
   const apiKey = process.env.ZOTERO_API_KEY;
   if (!apiKey) {

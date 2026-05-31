@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "create_collection",
@@ -27,10 +27,8 @@ export async function handleCreateCollection(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = CreateCollectionSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(CreateCollectionSchema, args, defaultLibrary);
   const { name, parent_collection } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   if (!name?.trim()) {
     return formatErrorResponse("Collection name is required");
   }

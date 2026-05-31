@@ -4,7 +4,7 @@ import { formatErrorResponse } from "../utils/error-formatter.js";
 import { formatCreators, formatTags } from "../utils/item-formatter.js";
 import { logger } from "../utils/logger.js";
 import { fetchAllPages } from "../utils/pagination.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "get_collection_items",
@@ -28,10 +28,8 @@ export async function handleGetCollectionItems(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = CollectionItemsSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(CollectionItemsSchema, args, defaultLibrary);
   const { collectionKey, excludeAttachments } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   try {
     const { items: allItems, totalResults } = await fetchAllPages((params) =>
       zoteroApi.library(lib.type, lib.id).collections(collectionKey).items().get(params)

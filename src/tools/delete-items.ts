@@ -3,7 +3,7 @@ import { ZoteroApiInterface, ZoteroItemData, isZoteroApiError } from "../types/z
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { UnsafeOperationsMode, canDeleteItems } from "../utils/unsafe-operations.js";
 import { logger } from "../utils/logger.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "delete_items",
@@ -29,10 +29,8 @@ export async function handleDeleteItems(
   args: Record<string, unknown>,
   unsafeOps: UnsafeOperationsMode = "none"
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = DeleteItemsSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(DeleteItemsSchema, args, defaultLibrary);
   const { item_keys } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   if (!canDeleteItems(unsafeOps)) {
     return formatErrorResponse(
       "Deletion of items is not allowed. Set the UNSAFE_OPERATIONS environment variable to 'items' or 'all' to enable this operation.",

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ZoteroApiInterface, ZoteroItemData, ZoteroFulltextResponse, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
-import { libraryParamsSchema, resolveLibrary, libraryApiPath, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, libraryApiPath, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "get_item_fulltext",
@@ -26,10 +26,8 @@ export async function handleGetItemFulltext(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = GetItemFulltextSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(GetItemFulltextSchema, args, defaultLibrary);
   const { item_key, max_characters } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   const apiKey = process.env.ZOTERO_API_KEY;
   if (!apiKey) {
     return formatErrorResponse("ZOTERO_API_KEY environment variable is not set");

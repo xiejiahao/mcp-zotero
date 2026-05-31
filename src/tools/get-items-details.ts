@@ -3,7 +3,7 @@ import { ZoteroApiInterface, ZoteroItemData, isZoteroApiError } from "../types/z
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { formatCreators } from "../utils/item-formatter.js";
 import { logger } from "../utils/logger.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "get_items_details",
@@ -40,10 +40,8 @@ export async function handleGetItemsDetails(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = GetItemsDetailsSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(GetItemsDetailsSchema, args, defaultLibrary);
   const { item_keys, include_abstract } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   if (item_keys.length === 0) {
     return formatErrorResponse("At least one item key is required");
   }

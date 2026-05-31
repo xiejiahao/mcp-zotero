@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "add_linked_url_attachment",
@@ -47,10 +47,12 @@ export async function handleAddLinkedUrlAttachment(
   defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = AddLinkedUrlAttachmentSchema.parse(args);
-  const { url, title, content_type, parent_item, collections, tags } =
-    parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
+  const { parsed, lib } = parseLibraryArgs(
+    AddLinkedUrlAttachmentSchema,
+    args,
+    defaultLibrary
+  );
+  const { url, title, content_type, parent_item, collections, tags } = parsed;
 
   const itemData: Record<string, unknown> = {
     itemType: "attachment",

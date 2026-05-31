@@ -3,7 +3,7 @@ import { ZoteroApiInterface, ZoteroItemData, isZoteroApiError } from "../types/z
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { UnsafeOperationsMode, canDeleteCollections } from "../utils/unsafe-operations.js";
 import { logger } from "../utils/logger.js";
-import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
+import { libraryParamsSchema, parseLibraryArgs, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "delete_collection",
@@ -26,10 +26,8 @@ export async function handleDeleteCollection(
   args: Record<string, unknown>,
   unsafeOps: UnsafeOperationsMode = "none"
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const parsed = DeleteCollectionSchema.parse(args);
+  const { parsed, lib } = parseLibraryArgs(DeleteCollectionSchema, args, defaultLibrary);
   const { collection_key } = parsed;
-  const lib = resolveLibrary(parsed, defaultLibrary);
-
   if (!canDeleteCollections(unsafeOps)) {
     return formatErrorResponse(
       "Deletion of collections is not allowed. Set the UNSAFE_OPERATIONS environment variable to 'all' to enable this operation.",
