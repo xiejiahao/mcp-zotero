@@ -3,6 +3,7 @@ import { ZoteroApiInterface, ZoteroItemData, isZoteroApiError } from "../types/z
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { formatCreators } from "../utils/item-formatter.js";
 import { logger } from "../utils/logger.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "search_library",
@@ -18,6 +19,7 @@ Examples:
 
 Use the returned item keys with get_items_details, get_item_fulltext, or inject_citations.`,
   inputSchema: {
+    ...libraryParamsSchema,
     query: z
       .string()
       .optional()
@@ -44,10 +46,12 @@ const SearchSchema = z.object(toolConfig.inputSchema);
 
 export async function handleSearchLibrary(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { query, sort, direction, limit } = SearchSchema.parse(args);
+  const parsed = SearchSchema.parse(args);
+  const { query, sort, direction, limit } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   const params: Record<string, string | number> = {
     sort,
@@ -61,7 +65,7 @@ export async function handleSearchLibrary(
 
   try {
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items()
       .get(params);
 

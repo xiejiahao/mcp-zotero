@@ -7,6 +7,7 @@ import { logger } from "../utils/logger.js";
 import { lookupOaPdf } from "../utils/unpaywall.js";
 import { downloadAndUploadPdf } from "../utils/pdf-uploader.js";
 import { mapWithConcurrency, createCancellationToken } from "../utils/concurrency.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "add_items_by_doi",
@@ -21,6 +22,7 @@ WORKFLOW TIPS:
 - To collect metadata for all added items, call get_items_details with the returned item_keys (single batch call).
 - To create a cited Word document, use the returned item_keys as <zcite keys="ITEMKEY"/> placeholders in a .docx, then call inject_citations. See inject_citations description for the full workflow.`,
   inputSchema: {
+    ...libraryParamsSchema,
     dois: z
       .array(z.string())
       .describe(
@@ -66,7 +68,7 @@ interface CreatedItem {
 async function attachPdfsToItems(
   items: CreatedItem[],
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  lib: LibraryContext,
   apiKey: string
 ): Promise<PdfAttachResult[]> {
   const itemsWithDoi = items.filter((item) => item.doi);
@@ -90,7 +92,7 @@ async function attachPdfsToItems(
   const settled = await mapWithConcurrency(itemsWithDoi, async (item, i): Promise<PdfAttachResult> => {
     const oaResult = i === 0 ? probe : await lookupOaPdf(item.doi);
     if (oaResult.found && oaResult.pdf_url) {
-      const uploadResult = await downloadAndUploadPdf(zoteroApi, userId, apiKey, {
+      const uploadResult = await downloadAndUploadPdf(zoteroApi, lib, apiKey, {
         url: oaResult.pdf_url,
         parentItem: item.item_key,
       });
@@ -127,10 +129,12 @@ async function attachPdfsToItems(
 
 export async function handleAddItemsByDoi(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { dois, collection_key, tags, auto_attach_pdf } = AddItemsByDoiSchema.parse(args);
+  const parsed = AddItemsByDoiSchema.parse(args);
+  const { dois, collection_key, tags, auto_attach_pdf } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   if (dois.length === 0) {
     return formatErrorResponse("At least one DOI is required");
@@ -153,7 +157,7 @@ export async function handleAddItemsByDoi(
     );
 
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items()
       .post(zoteroItems);
 
@@ -198,7 +202,7 @@ export async function handleAddItemsByDoi(
       const apiKey = process.env.ZOTERO_API_KEY;
       if (apiKey) {
         try {
-          pdf_results = await attachPdfsToItems(success, zoteroApi, userId, apiKey);
+          pdf_results = await attachPdfsToItems(success, zoteroApi, lib, apiKey);
         } catch (err) {
           pdf_attach_error = `PDF attachment failed: ${err instanceof Error ? err.message : String(err)}. Items were created successfully.`;
           logger.error("PDF attach phase failed", { error: pdf_attach_error });

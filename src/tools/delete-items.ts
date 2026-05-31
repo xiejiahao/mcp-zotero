@@ -3,12 +3,14 @@ import { ZoteroApiInterface, ZoteroItemData, isZoteroApiError } from "../types/z
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { UnsafeOperationsMode, canDeleteItems } from "../utils/unsafe-operations.js";
 import { logger } from "../utils/logger.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "delete_items",
   description:
     "Delete one or more items from your Zotero library permanently (moves to trash). Accepts up to 50 item keys per call. Requires UNSAFE_OPERATIONS environment variable set to 'items' or 'all'.",
   inputSchema: {
+    ...libraryParamsSchema,
     item_keys: z
       .array(z.string())
       .min(1)
@@ -23,11 +25,13 @@ const DeleteItemsSchema = z.object(toolConfig.inputSchema);
 
 export async function handleDeleteItems(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>,
   unsafeOps: UnsafeOperationsMode = "none"
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { item_keys } = DeleteItemsSchema.parse(args);
+  const parsed = DeleteItemsSchema.parse(args);
+  const { item_keys } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   if (!canDeleteItems(unsafeOps)) {
     return formatErrorResponse(
@@ -42,7 +46,7 @@ export async function handleDeleteItems(
 
   try {
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items()
       .get({ itemKey: item_keys.join(",") });
 
@@ -71,7 +75,7 @@ export async function handleDeleteItems(
     const keysToDelete = [...foundKeys] as string[];
 
     await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items()
       .version(libraryVersion)
       .delete(keysToDelete);

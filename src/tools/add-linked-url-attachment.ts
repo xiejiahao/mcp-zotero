@@ -2,12 +2,14 @@ import { z } from "zod";
 import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "add_linked_url_attachment",
   description:
     "Attach a linked URL to an existing Zotero item, or create a standalone linked-URL attachment. Use this to link external PDFs, web pages, or other resources to items already in your library. If parent_item is provided, the attachment is added as a child; otherwise it is standalone.",
   inputSchema: {
+    ...libraryParamsSchema,
     url: z.string().url().describe("URL of the resource to link"),
     title: z
       .string()
@@ -42,11 +44,13 @@ const AddLinkedUrlAttachmentSchema = z.object(toolConfig.inputSchema);
 
 export async function handleAddLinkedUrlAttachment(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
+  const parsed = AddLinkedUrlAttachmentSchema.parse(args);
   const { url, title, content_type, parent_item, collections, tags } =
-    AddLinkedUrlAttachmentSchema.parse(args);
+    parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   const itemData: Record<string, unknown> = {
     itemType: "attachment",
@@ -69,7 +73,7 @@ export async function handleAddLinkedUrlAttachment(
 
   try {
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items()
       .post([itemData]);
 

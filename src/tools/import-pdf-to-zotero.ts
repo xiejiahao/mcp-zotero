@@ -3,12 +3,14 @@ import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
 import { downloadAndUploadPdf } from "../utils/pdf-uploader.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "import_pdf_to_zotero",
   description:
     "Download a PDF from a URL and upload it to Zotero storage as an imported_url attachment. Unlike linked URL attachments, imported files are stored in Zotero's storage and become fulltext-indexed (searchable via get_item_fulltext). Use this when you need the PDF content to be indexed by Zotero.",
   inputSchema: {
+    ...libraryParamsSchema,
     url: z.string().url().describe("URL of the PDF to download and import"),
     filename: z
       .string()
@@ -42,11 +44,13 @@ const ImportPdfSchema = z.object(toolConfig.inputSchema);
 
 export async function handleImportPdfToZotero(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
+  const parsed = ImportPdfSchema.parse(args);
   const { url, filename, title, content_type, parent_item, collections, tags } =
-    ImportPdfSchema.parse(args);
+    parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   const apiKey = process.env.ZOTERO_API_KEY;
   if (!apiKey) {
@@ -54,7 +58,7 @@ export async function handleImportPdfToZotero(
   }
 
   try {
-    const result = await downloadAndUploadPdf(zoteroApi, userId, apiKey, {
+    const result = await downloadAndUploadPdf(zoteroApi, lib, apiKey, {
       url,
       parentItem: parent_item,
       collections,

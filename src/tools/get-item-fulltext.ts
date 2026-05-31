@@ -2,12 +2,14 @@ import { z } from "zod";
 import { ZoteroApiInterface, ZoteroItemData, ZoteroFulltextResponse, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
+import { libraryParamsSchema, resolveLibrary, libraryApiPath, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "get_item_fulltext",
   description:
     "Get the full text content of a Zotero item's PDF attachment via Zotero's fulltext index. Zotero desktop automatically indexes PDFs when synced. Use this to read the full content of papers instead of relying on abstracts.",
   inputSchema: {
+    ...libraryParamsSchema,
     item_key: z.string().describe("The Zotero item key (parent item or attachment key)"),
     max_characters: z
       .number()
@@ -21,10 +23,12 @@ const GetItemFulltextSchema = z.object(toolConfig.inputSchema);
 
 export async function handleGetItemFulltext(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { item_key, max_characters } = GetItemFulltextSchema.parse(args);
+  const parsed = GetItemFulltextSchema.parse(args);
+  const { item_key, max_characters } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   const apiKey = process.env.ZOTERO_API_KEY;
   if (!apiKey) {
@@ -34,7 +38,7 @@ export async function handleGetItemFulltext(
   try {
     // Fetch parent item metadata for context
     const itemResponse = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items(item_key)
       .get();
 
@@ -42,12 +46,12 @@ export async function handleGetItemFulltext(
 
     // If the item itself is a PDF attachment, use it directly
     if (itemData.itemType === "attachment" && itemData.contentType === "application/pdf") {
-      return fetchFulltext(item_key, item_key, userId, apiKey, max_characters);
+      return fetchFulltext(item_key, item_key, lib, apiKey, max_characters);
     }
 
     // Fetch children to find PDF attachment
     const childrenResponse = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items(item_key)
       .children()
       .get();
@@ -77,7 +81,7 @@ export async function handleGetItemFulltext(
       return formatErrorResponse("No PDF attachment found for this item.", { item_key });
     }
 
-    return fetchFulltext(item_key, pdfAttachment.key, userId, apiKey, max_characters);
+    return fetchFulltext(item_key, pdfAttachment.key, lib, apiKey, max_characters);
   } catch (err) {
     if (isZoteroApiError(err)) {
       if (err.response?.status === 404) {
@@ -97,11 +101,11 @@ export async function handleGetItemFulltext(
 async function fetchFulltext(
   itemKey: string,
   attachmentKey: string,
-  userId: string,
+  lib: LibraryContext,
   apiKey: string,
   maxCharacters: number
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const url = `https://api.zotero.org/users/${userId}/items/${attachmentKey}/fulltext`;
+  const url = `https://api.zotero.org/${libraryApiPath(lib)}/items/${attachmentKey}/fulltext`;
   const response = await fetch(url, {
     headers: { "Zotero-API-Key": apiKey },
   });

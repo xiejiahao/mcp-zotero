@@ -9,6 +9,7 @@ import {
   TITLE_FIELD_NAME,
   ZoteroItemType,
 } from "../utils/zotero-item-types.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 const CreatorSchema = z
   .object({
@@ -92,6 +93,7 @@ Default creatorType is "author". Some types use different primary types (e.g., "
 
 Invalid fields or creatorTypes for a given type are rejected with helpful error messages listing the valid options.`,
   inputSchema: {
+    ...libraryParamsSchema,
     items: z
       .array(ItemSchema)
       .min(1)
@@ -115,10 +117,12 @@ const AddItemsSchema = z.object(toolConfig.inputSchema);
 
 export async function handleAddItems(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { items, collection_key, tags } = AddItemsSchema.parse(args);
+  const parsed = AddItemsSchema.parse(args);
+  const { items, collection_key, tags } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   const payloads = items.map((item) => {
     const { itemType, title, creators, ...fields } = item;
@@ -152,7 +156,7 @@ export async function handleAddItems(
 
   try {
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items()
       .post(payloads);
 

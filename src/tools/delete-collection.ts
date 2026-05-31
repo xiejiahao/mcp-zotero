@@ -3,12 +3,14 @@ import { ZoteroApiInterface, ZoteroItemData, isZoteroApiError } from "../types/z
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { UnsafeOperationsMode, canDeleteCollections } from "../utils/unsafe-operations.js";
 import { logger } from "../utils/logger.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "delete_collection",
   description:
     "Delete a collection (folder) from your Zotero library. Items inside the collection are NOT deleted — they remain in your library. Requires UNSAFE_OPERATIONS environment variable set to 'all'.",
   inputSchema: {
+    ...libraryParamsSchema,
     collection_key: z
       .string()
       .min(1)
@@ -20,11 +22,13 @@ const DeleteCollectionSchema = z.object(toolConfig.inputSchema);
 
 export async function handleDeleteCollection(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>,
   unsafeOps: UnsafeOperationsMode = "none"
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { collection_key } = DeleteCollectionSchema.parse(args);
+  const parsed = DeleteCollectionSchema.parse(args);
+  const { collection_key } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   if (!canDeleteCollections(unsafeOps)) {
     return formatErrorResponse(
@@ -39,7 +43,7 @@ export async function handleDeleteCollection(
 
   try {
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .collections(collection_key)
       .get();
 
@@ -53,7 +57,7 @@ export async function handleDeleteCollection(
     }
 
     await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .collections(collection_key)
       .version(version)
       .delete();

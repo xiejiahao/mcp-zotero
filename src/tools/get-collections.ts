@@ -3,11 +3,13 @@ import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
 import { fetchAllPages } from "../utils/pagination.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "get_collections",
   description: "List all collections (folders) in your Zotero library. Returns collection keys, names, and parent relationships. Use collection keys with get_collection_items or as parent_collection in create_collection. Trashed collections are excluded by default.",
   inputSchema: {
+    ...libraryParamsSchema,
     include_trashed: z
       .boolean()
       .optional()
@@ -20,14 +22,16 @@ const GetCollectionsSchema = z.object(toolConfig.inputSchema);
 
 export async function handleGetCollections(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { include_trashed } = GetCollectionsSchema.parse(args);
+  const parsed = GetCollectionsSchema.parse(args);
+  const { include_trashed } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   try {
     const { items: allCollections } = await fetchAllPages((params) =>
-      zoteroApi.library("user", userId).collections().get(params)
+      zoteroApi.library(lib.type, lib.id).collections().get(params)
     );
 
     if (!Array.isArray(allCollections) || allCollections.length === 0) {

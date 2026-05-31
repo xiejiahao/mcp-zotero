@@ -3,6 +3,7 @@ import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { injectCitations } from "../citation-injector/injector.js";
 import { logger } from "../utils/logger.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "inject_citations",
@@ -33,6 +34,7 @@ A new .docx file (original filename with _cited suffix) with Zotero field codes 
 
 NOTE: If the inject-citations skill is available, prefer the skill workflow (runs in sandbox, no filesystem dependency). This tool serves as the primary path when the skill is not available.`,
   inputSchema: {
+    ...libraryParamsSchema,
     file_path: z
       .string()
       .describe(
@@ -52,10 +54,12 @@ const InjectCitationsSchema = z.object(toolConfig.inputSchema);
 
 export async function handleInjectCitations(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { file_path, style } = InjectCitationsSchema.parse(args);
+  const parsed = InjectCitationsSchema.parse(args);
+  const { file_path, style } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   if (!file_path.endsWith(".docx")) {
     return formatErrorResponse("File must be a .docx file", {
@@ -64,7 +68,7 @@ export async function handleInjectCitations(
   }
 
   try {
-    const result = await injectCitations(file_path, zoteroApi, userId, style);
+    const result = await injectCitations(file_path, zoteroApi, lib, style);
 
     const responseObj: Record<string, unknown> = {
       output_path: result.outputPath,

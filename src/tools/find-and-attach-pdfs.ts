@@ -6,12 +6,14 @@ import { lookupOaPdfWithFallbacks } from "../utils/unpaywall.js";
 import { downloadAndUploadPdf } from "../utils/pdf-uploader.js";
 import { mapWithConcurrency, createCancellationToken } from "../utils/concurrency.js";
 import { fetchAllPages } from "../utils/pagination.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "find_and_attach_pdfs",
   description:
     "For each Zotero item, check Unpaywall for open access PDFs and attach them. Items must have a DOI. Uses the same source as Zotero Desktop's 'Find Available PDFs'.",
   inputSchema: {
+    ...libraryParamsSchema,
     item_keys: z
       .array(z.string())
       .optional()
@@ -46,11 +48,13 @@ interface ItemResult {
 
 export async function handleFindAndAttachPdfs(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
+  const parsed = FindAndAttachPdfsSchema.parse(args);
   const { item_keys, collection_key, skip_if_attachment_exists, dry_run } =
-    FindAndAttachPdfsSchema.parse(args);
+    parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   // Validate: exactly one of item_keys or collection_key
   if (item_keys && collection_key) {
@@ -70,7 +74,7 @@ export async function handleFindAndAttachPdfs(
     let keys: string[];
     if (collection_key) {
       const { items: collItems } = await fetchAllPages((params) =>
-        zoteroApi.library("user", userId).collections(collection_key).items().get(params)
+        zoteroApi.library(lib.type, lib.id).collections(collection_key).items().get(params)
       );
       keys = collItems
         .filter((item) => item.itemType !== "attachment" && item.itemType !== "note")
@@ -86,7 +90,7 @@ export async function handleFindAndAttachPdfs(
 
     // 2. Batch-fetch item metadata to get DOIs
     const metaResponse = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items()
       .get({ itemKey: keys.join(",") });
     const metaItems = metaResponse.getData() as ZoteroItemData[];
@@ -116,7 +120,7 @@ export async function handleFindAndAttachPdfs(
       // Check for existing attachments
       if (skip_if_attachment_exists) {
         const childrenResponse = await zoteroApi
-          .library("user", userId)
+          .library(lib.type, lib.id)
           .items(key)
           .children()
           .get();
@@ -169,7 +173,7 @@ export async function handleFindAndAttachPdfs(
       const urlsToTry = [primary.pdf_url, ...fallback_urls];
 
       for (const pdfUrl of urlsToTry) {
-        const uploadResult = await downloadAndUploadPdf(zoteroApi, userId, apiKey, {
+        const uploadResult = await downloadAndUploadPdf(zoteroApi, lib, apiKey, {
           url: pdfUrl,
           parentItem: key,
         });

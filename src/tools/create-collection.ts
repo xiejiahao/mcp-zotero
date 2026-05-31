@@ -2,12 +2,14 @@ import { z } from "zod";
 import { ZoteroApiInterface, isZoteroApiError } from "../types/zotero-types.js";
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { logger } from "../utils/logger.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "create_collection",
   description:
     "Create a new collection (folder) in your Zotero library. Optionally nest it under a parent collection. Returns the new collection key and name. Use the key with add_items_by_doi to organize imported papers.",
   inputSchema: {
+    ...libraryParamsSchema,
     name: z.string().describe("Name of the new collection"),
     parent_collection: z
       .string()
@@ -22,10 +24,12 @@ const CreateCollectionSchema = z.object(toolConfig.inputSchema);
 
 export async function handleCreateCollection(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { name, parent_collection } = CreateCollectionSchema.parse(args);
+  const parsed = CreateCollectionSchema.parse(args);
+  const { name, parent_collection } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   if (!name?.trim()) {
     return formatErrorResponse("Collection name is required");
@@ -38,7 +42,7 @@ export async function handleCreateCollection(
     }
 
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .collections()
       .post([collectionData]);
 

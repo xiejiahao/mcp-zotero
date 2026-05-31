@@ -4,11 +4,13 @@ import { formatErrorResponse } from "../utils/error-formatter.js";
 import { formatCreators, formatTags } from "../utils/item-formatter.js";
 import { logger } from "../utils/logger.js";
 import { fetchAllPages } from "../utils/pagination.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "get_collection_items",
   description: "Get all items in a specific Zotero collection. Returns item keys, titles, authors, and dates. Use the collectionKey from get_collections. Use the returned item keys with get_items_details, get_item_fulltext, or inject_citations.",
   inputSchema: {
+    ...libraryParamsSchema,
     collectionKey: z.string().describe("The collection key/ID"),
     excludeAttachments: z
       .boolean()
@@ -23,14 +25,16 @@ const CollectionItemsSchema = z.object(toolConfig.inputSchema);
 
 export async function handleGetCollectionItems(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { collectionKey, excludeAttachments } = CollectionItemsSchema.parse(args);
+  const parsed = CollectionItemsSchema.parse(args);
+  const { collectionKey, excludeAttachments } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   try {
     const { items: allItems, totalResults } = await fetchAllPages((params) =>
-      zoteroApi.library("user", userId).collections(collectionKey).items().get(params)
+      zoteroApi.library(lib.type, lib.id).collections(collectionKey).items().get(params)
     );
 
     if (!allItems || allItems.length === 0) {

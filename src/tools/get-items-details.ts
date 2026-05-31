@@ -3,12 +3,14 @@ import { ZoteroApiInterface, ZoteroItemData, isZoteroApiError } from "../types/z
 import { formatErrorResponse } from "../utils/error-formatter.js";
 import { formatCreators } from "../utils/item-formatter.js";
 import { logger } from "../utils/logger.js";
+import { libraryParamsSchema, resolveLibrary, LibraryContext } from "../utils/library-resolver.js";
 
 export const toolConfig = {
   name: "get_items_details",
   description:
     "Get metadata for multiple Zotero items in a single call. Accepts an array of item keys and returns a map of key → metadata. Use this instead of calling get_item_details multiple times. Returns all type-specific fields (e.g. bookTitle for bookSection, proceedingsTitle for conferencePaper, university for thesis). Set include_abstract to include abstracts (excluded by default to keep responses lightweight).",
   inputSchema: {
+    ...libraryParamsSchema,
     item_keys: z
       .array(z.string())
       .describe(
@@ -35,10 +37,12 @@ const SKIP_FIELDS = new Set([
 
 export async function handleGetItemsDetails(
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>
 ): Promise<{ content: Array<{ type: "text"; text: string }> }> {
-  const { item_keys, include_abstract } = GetItemsDetailsSchema.parse(args);
+  const parsed = GetItemsDetailsSchema.parse(args);
+  const { item_keys, include_abstract } = parsed;
+  const lib = resolveLibrary(parsed, defaultLibrary);
 
   if (item_keys.length === 0) {
     return formatErrorResponse("At least one item key is required");
@@ -46,7 +50,7 @@ export async function handleGetItemsDetails(
 
   try {
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items()
       .get({ itemKey: item_keys.join(",") });
 
