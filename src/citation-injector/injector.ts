@@ -7,6 +7,7 @@ import { formatCitationText } from "./citation-formatter.js";
 import { regexEscape, unescapeXml } from "./xml-utils.js";
 import { normalizeZciteTags } from "./zcite-normalizer.js";
 import { zoteroItemToCsl } from "../utils/csl-to-zotero.js";
+import { LibraryContext, libraryApiPath } from "../utils/library-resolver.js";
 
 export interface InjectionResult {
   outputPath: string;
@@ -59,13 +60,13 @@ function parseZciteMatches(documentXml: string): ZciteMatch[] {
 async function fetchCslData(
   keys: Set<string>,
   zoteroApi: ZoteroApiInterface,
-  userId: string
+  lib: LibraryContext
 ): Promise<Map<string, CslItemData>> {
   const cslData = new Map<string, CslItemData>();
 
   for (const key of keys) {
     const response = await zoteroApi
-      .library("user", userId)
+      .library(lib.type, lib.id)
       .items(key)
       .get();
     const zoteroItem = response.getData() as ZoteroItemData;
@@ -78,14 +79,15 @@ async function fetchCslData(
 function buildCitationItems(
   match: ZciteMatch,
   cslData: Map<string, CslItemData>,
-  userId: string
+  lib: LibraryContext
 ): ZoteroCitationItem[] {
   return match.keys.map((key, idx) => {
     const itemData = cslData.get(key) ?? { type: "article-journal" };
+    const uri = `http://zotero.org/${libraryApiPath(lib)}/items/${key}`;
     const item: ZoteroCitationItem = {
       id: idx,
-      uris: [`http://zotero.org/users/${userId}/items/${key}`],
-      uri: [`http://zotero.org/users/${userId}/items/${key}`],
+      uris: [uri],
+      uri: [uri],
       itemData,
     };
     if (match.locator) item.locator = match.locator;
@@ -142,7 +144,7 @@ function replaceZciteInXml(
 export async function injectCitations(
   filePath: string,
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  lib: LibraryContext,
   style: string
 ): Promise<InjectionResult> {
   const fileBuffer = await readFile(filePath);
@@ -180,12 +182,12 @@ export async function injectCitations(
   const uniqueKeys = new Set(matches.flatMap((m) => m.keys));
 
   // Fetch CSL data from Zotero
-  const cslData = await fetchCslData(uniqueKeys, zoteroApi, userId);
+  const cslData = await fetchCslData(uniqueKeys, zoteroApi, lib);
 
   // Replace each zcite tag with a field code
   let injected = 0;
   for (const match of matches) {
-    const citationItems = buildCitationItems(match, cslData, userId);
+    const citationItems = buildCitationItems(match, cslData, lib);
     const itemDataList = match.keys.map(
       (k) => cslData.get(k) ?? { type: "article-journal" }
     );
