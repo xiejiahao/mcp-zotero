@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ZoteroApiInterface } from "../types/zotero-types.js";
 import { UnsafeOperationsMode } from "../utils/unsafe-operations.js";
+import { LibraryContext } from "../utils/library-resolver.js";
 import { handleGetCollections, toolConfig as collectionsConfig } from "./get-collections.js";
 import { handleGetCollectionItems, toolConfig as collectionItemsConfig } from "./get-collection-items.js";
 import { handleGetItemsDetails, toolConfig as itemsDetailsConfig } from "./get-items-details.js";
@@ -21,7 +22,7 @@ import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 type ToolHandler = (
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   args: Record<string, unknown>,
   unsafeOps?: UnsafeOperationsMode
 ) => Promise<CallToolResult>;
@@ -49,13 +50,15 @@ export async function handleToolCall(
   args: Record<string, unknown>,
   zoteroApi: ZoteroApiInterface,
   userId: string,
-  unsafeOps: UnsafeOperationsMode = "none"
+  unsafeOps: UnsafeOperationsMode = "none",
+  defaultLibrary?: LibraryContext
 ): Promise<CallToolResult> {
   const handler = handlers[name];
   if (!handler) {
     throw new Error(`Unknown tool: ${name}`);
   }
-  return handler(zoteroApi, userId, args, unsafeOps);
+  const lib = defaultLibrary ?? { type: "user" as const, id: userId };
+  return handler(zoteroApi, lib, args, unsafeOps);
 }
 
 const toolConfigs = [
@@ -79,7 +82,7 @@ const toolConfigs = [
 export function registerAllTools(
   server: McpServer,
   zoteroApi: ZoteroApiInterface,
-  userId: string,
+  defaultLibrary: LibraryContext,
   unsafeOps: UnsafeOperationsMode = "none"
 ): void {
   for (const { config, handler } of toolConfigs) {
@@ -87,7 +90,7 @@ export function registerAllTools(
       description: config.description,
       inputSchema: config.inputSchema,
     }, async (args: Record<string, unknown>) => {
-      return handler(zoteroApi, userId, args, unsafeOps);
+      return handler(zoteroApi, defaultLibrary, args, unsafeOps);
     });
   }
 }

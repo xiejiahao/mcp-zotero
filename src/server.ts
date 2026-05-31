@@ -8,6 +8,7 @@ import { ZoteroApiInterface } from "./types/zotero-types.js";
 import { registerAllTools } from "./tools/index.js";
 import { logger } from "./utils/logger.js";
 import { parseUnsafeOperations, UnsafeOperationsMode } from "./utils/unsafe-operations.js";
+import { LibraryContext } from "./utils/library-resolver.js";
 
 // Re-export for backward compatibility with existing tests
 export { formatErrorResponse } from "./utils/error-formatter.js";
@@ -17,12 +18,14 @@ export interface ZoteroServerOptions {
   userId?: string;
   apiKey?: string;
   zoteroApi?: ZoteroApiInterface;
+  defaultLibrary?: LibraryContext;
 }
 
 class ZoteroServer {
   private server: McpServer;
   private zoteroApi: ZoteroApiInterface;
   private userId: string;
+  private defaultLibrary: LibraryContext;
   private unsafeOps: UnsafeOperationsMode;
 
   constructor(options: ZoteroServerOptions = {}) {
@@ -65,10 +68,29 @@ class ZoteroServer {
       const zoteroApiFactory = require("zotero-api-client/lib/main-node.cjs").default;
       this.zoteroApi = zoteroApiFactory(apiKey) as ZoteroApiInterface;
     }
+
+    const envLibraryType = process.env.ZOTERO_LIBRARY_TYPE ?? "user";
+    if (envLibraryType !== "user" && envLibraryType !== "group") {
+      throw new Error(
+        `Invalid ZOTERO_LIBRARY_TYPE '${envLibraryType}'. Must be 'user' or 'group'.`
+      );
+    }
+
+    this.defaultLibrary =
+      options.defaultLibrary ?? {
+        type: envLibraryType,
+        id: process.env.ZOTERO_LIBRARY_ID ?? this.userId,
+      };
+
+    if (!this.defaultLibrary.id && !options.zoteroApi) {
+      throw new Error(
+        "Missing Zotero library ID. Set ZOTERO_LIBRARY_ID, or set ZOTERO_USER_ID for the default user library."
+      );
+    }
   }
 
   private setupHandlers() {
-    registerAllTools(this.server, this.zoteroApi, this.userId, this.unsafeOps);
+    registerAllTools(this.server, this.zoteroApi, this.defaultLibrary, this.unsafeOps);
   }
 
   async start() {
