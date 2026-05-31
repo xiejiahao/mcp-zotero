@@ -61,6 +61,7 @@ async function setupJsZipMock(documentXml: string) {
 
 const TEST_USER_ID = "12345";
 const TEST_LIBRARY = { type: "user" as const, id: TEST_USER_ID };
+const TEST_GROUP_LIBRARY = { type: "group" as const, id: "5866639" };
 
 // Mock returns Zotero-format data (injector converts to CSL internally)
 const defaultZoteroData = {
@@ -108,6 +109,37 @@ describe("injectCitations", () => {
     const writtenXml = writeCall![1] as string;
     expect(writtenXml).toContain("ADDIN ZOTERO_ITEM");
     expect(writtenXml).toContain("ZOTERO_BIBL");
+  });
+
+  it("emits group-library URIs in field codes when targeting a group library", async () => {
+    const xml = [
+      "<w:body>",
+      '<w:p><w:r><w:t>&lt;zcite keys=&quot;GRP001&quot;/&gt;</w:t></w:r></w:p>',
+      "</w:body>",
+    ].join("");
+
+    const zipMock = await setupJsZipMock(xml);
+    const getStub = vi.fn().mockResolvedValue(defaultZoteroData);
+    const api = createMockZoteroApi(getStub);
+
+    const result = await injectCitations(
+      "/tmp/grp.docx",
+      api,
+      TEST_GROUP_LIBRARY,
+      "apa"
+    );
+
+    expect(result.found).toBe(1);
+    expect(result.injected).toBe(1);
+
+    const writeCall = zipMock.file.mock.calls.find(
+      (c: unknown[]) => c[0] === "word/document.xml" && c.length === 2
+    );
+    expect(writeCall).toBeDefined();
+    const writtenXml = writeCall![1] as string;
+    // The URI must be the canonical group form, not the user form.
+    expect(writtenXml).toContain("http://zotero.org/groups/5866639/items/GRP001");
+    expect(writtenXml).not.toContain("http://zotero.org/users/");
   });
 
   it("handles multiple zcite tags in one document", async () => {

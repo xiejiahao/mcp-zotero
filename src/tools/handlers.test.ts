@@ -1398,6 +1398,53 @@ describe("get_user_id", () => {
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed.user_id).toBe(TEST_USER_ID);
   });
+
+  it("returns ZOTERO_USER_ID from env when the server default library is a group", async () => {
+    const { mock } = createZoteroApiMock([]);
+    const originalUserId = process.env.ZOTERO_USER_ID;
+    process.env.ZOTERO_USER_ID = "999";
+
+    try {
+      const result = await handleToolCall(
+        "get_user_id",
+        {},
+        mock,
+        TEST_USER_ID,
+        "none",
+        { type: "group", id: "5866639" }
+      );
+
+      const parsed = JSON.parse(result.content[0].text);
+      // The user id must come from ZOTERO_USER_ID env, NOT the group library id.
+      expect(parsed.user_id).toBe("999");
+    } finally {
+      if (originalUserId === undefined) delete process.env.ZOTERO_USER_ID;
+      else process.env.ZOTERO_USER_ID = originalUserId;
+    }
+  });
+
+  it("returns an error when default library is a group and ZOTERO_USER_ID is unset", async () => {
+    const { mock } = createZoteroApiMock([]);
+    const originalUserId = process.env.ZOTERO_USER_ID;
+    delete process.env.ZOTERO_USER_ID;
+
+    try {
+      const result = await handleToolCall(
+        "get_user_id",
+        {},
+        mock,
+        "", // 5th-arg userId is the legacy fallback; pass empty to force the group-default branch
+        "none",
+        { type: "group", id: "5866639" }
+      );
+
+      const text = result.content[0].text;
+      // formatErrorResponse output mentions the missing config; assert keyword
+      expect(text).toMatch(/ZOTERO_USER_ID|not configured/i);
+    } finally {
+      if (originalUserId !== undefined) process.env.ZOTERO_USER_ID = originalUserId;
+    }
+  });
 });
 
 // ─── add_linked_url_attachment ──────────────────────────────────

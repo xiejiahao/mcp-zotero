@@ -13,6 +13,7 @@ vi.mock("./zotero-fulltext.js", () => ({
 const TEST_USER_ID = "12345";
 const TEST_API_KEY = "test-api-key";
 const TEST_LIBRARY = { type: "user" as const, id: TEST_USER_ID };
+const TEST_GROUP_LIBRARY = { type: "group" as const, id: "5866639" };
 const pdfBuffer = Buffer.from("%PDF-1.4 fake-pdf-content");
 
 function mockFetchChain(overrides?: {
@@ -381,6 +382,28 @@ describe("downloadAndUploadPdf", () => {
       expect(result.error.networkDetail).toBe("Failed to fetch");
       expect(result.itemKey).toBe("AUTH_NET");
     }
+  });
+
+  it("routes upload-auth URL through /groups/ when targeting a group library", async () => {
+    const fetchMock = mockFetchChain();
+    await mockFulltextSuccess();
+
+    const writeData = {
+      isSuccess: true,
+      data: [{ key: "GRPUP1", title: "paper.pdf" }],
+      errors: {},
+    };
+    const { mock } = createZoteroApiMock([], writeData);
+
+    await downloadAndUploadPdf(mock, TEST_GROUP_LIBRARY, TEST_API_KEY, {
+      url: "https://example.com/paper.pdf",
+    });
+
+    // The 2nd fetch is the Zotero upload-authorization request, which uses
+    // the library path directly. It must be routed under /groups/<id>/...
+    // when the library type is "group".
+    const authCall = fetchMock.mock.calls[1];
+    expect(authCall[0]).toMatch(/api\.zotero\.org\/groups\/5866639\/items\/GRPUP1\/file/);
   });
 
   it("sends User-Agent header in download request", async () => {

@@ -2,10 +2,30 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { putFulltext } from "./zotero-fulltext.js";
 
 const TEST_LIBRARY = { type: "user" as const, id: "12345" };
+const TEST_GROUP_LIBRARY = { type: "group" as const, id: "5866639" };
 
 describe("putFulltext", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("routes URL through /groups/ when targeting a group library", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ status: 204 }));
+
+    const result = await putFulltext(
+      TEST_GROUP_LIBRARY,
+      "ITEM01",
+      "api-key",
+      "text",
+      1
+    );
+
+    expect(result.success).toBe(true);
+    const fetchMock = vi.mocked(fetch);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.zotero.org/groups/5866639/items/ITEM01/fulltext",
+      expect.any(Object)
+    );
   });
 
   it("returns success on 204 response", async () => {
