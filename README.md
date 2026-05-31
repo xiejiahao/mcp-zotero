@@ -41,7 +41,9 @@ LLMs without filesystem access — including Claude Desktop, which connects to M
    curl -H "Zotero-API-Key: YOUR_API_KEY" https://api.zotero.org/keys/current
    ```
 
-2. Set environment variables:
+2. Set environment variables. Two supported deployment shapes:
+
+   **Personal-library deployment** (most common):
 
    ```bash
    export ZOTERO_API_KEY="your-api-key"
@@ -50,14 +52,22 @@ LLMs without filesystem access — including Claude Desktop, which connects to M
    export UNSAFE_OPERATIONS="none"           # Optional: "none" | "items" | "all" (see below)
    ```
 
+   **Pure group-library deployment** (no personal-library access):
+
+   ```bash
+   export ZOTERO_API_KEY="your-api-key"
+   export ZOTERO_LIBRARY_TYPE="group"
+   export ZOTERO_LIBRARY_ID="your-group-id" # see "Finding your group ID" below
+   ```
+
 ## Environment Variables
 
 | Variable | Required | Description |
 |---|---|---|
 | `ZOTERO_API_KEY` | Yes | API key for Zotero Web API v3. Create one at [zotero.org/settings/keys](https://www.zotero.org/settings/keys) with library read/write and file access permissions. |
-| `ZOTERO_USER_ID` | Yes | Your Zotero numeric user ID. Retrieve it with `curl -H "Zotero-API-Key: KEY" https://api.zotero.org/keys/current`. |
-| `ZOTERO_LIBRARY_TYPE` | No | Default library type for all tools: `user` or `group`. Defaults to `user`. |
-| `ZOTERO_LIBRARY_ID` | No | Default library ID for all tools. For `user`, this is your Zotero user ID; for `group`, this is the Zotero group ID. Defaults to `ZOTERO_USER_ID`. |
+| `ZOTERO_USER_ID` | Conditional | Your numeric Zotero user ID. **Required** for personal-library deployments. **Optional** when `ZOTERO_LIBRARY_ID` is set (pure-group deployments). Used by the `get_user_id` tool and as the fallback for user-library per-call overrides. Retrieve with `curl -H "Zotero-API-Key: KEY" https://api.zotero.org/keys/current`. |
+| `ZOTERO_LIBRARY_TYPE` | No | Server's default library type for all tools: `user` or `group`. Defaults to `user`. |
+| `ZOTERO_LIBRARY_ID` | Conditional | Server's default library ID. **Required** when `ZOTERO_LIBRARY_TYPE=group`. **Optional** otherwise (falls back to `ZOTERO_USER_ID`). For groups, this is the Zotero group ID (distinct from your user ID — see [Finding your group ID](#finding-your-group-id)). |
 | `UNPAYWALL_EMAIL` | No | Email for Unpaywall API requests ([rate-limit policy](https://unpaywall.org/products/api)). Enables OA PDF lookup in `add_items_by_doi` and `find_and_attach_pdfs`. If not set, OA PDF features are silently skipped. |
 | `UNSAFE_OPERATIONS` | No | Controls destructive operations (deletion). See [Unsafe Operations](#unsafe-operations) below. Default: `none` (all deletions blocked). |
 
@@ -77,7 +87,7 @@ export ZOTERO_LIBRARY_TYPE="group"
 export ZOTERO_LIBRARY_ID="5866639"     # the group ID, NOT your user ID
 ```
 
-> ⚠️ **Set both together.** `ZOTERO_LIBRARY_TYPE=group` without `ZOTERO_LIBRARY_ID` is rejected at startup — group IDs are distinct numeric identifiers from user IDs, so silently falling back to `ZOTERO_USER_ID` would make every call 4xx. `ZOTERO_USER_ID` is still required (used by the `get_user_id` tool and as the user-library default for per-call overrides).
+> ⚠️ **Set both `LIBRARY_TYPE=group` and `LIBRARY_ID` together.** `ZOTERO_LIBRARY_TYPE=group` without `ZOTERO_LIBRARY_ID` is rejected at startup — group IDs are distinct numeric identifiers from user IDs, so silently substituting `ZOTERO_USER_ID` would make every call 4xx. `ZOTERO_USER_ID` itself is **optional** when targeting a group: only set it if you also want `get_user_id` to return a meaningful value or you need user-library per-call overrides to resolve.
 
 **Per-call override mode** — leave the server on its default (or omit the env vars entirely) and pass `library_type` + `library_id` on individual tool calls. This lets a single MCP instance target multiple libraries without restart:
 

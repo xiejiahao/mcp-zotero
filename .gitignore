@@ -58,3 +58,4 @@ local/
 !LICENSE
 !skills/**/*.md
 .claude/
+CRITICAL_REVIEW*.md

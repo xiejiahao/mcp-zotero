@@ -24,6 +24,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "node docs/integration-tests/verify-group-library.mjs && node docs/integration-tests/verify-inject-group-library.mjs",
     "build": "tsc",
     "start": "node build/server.js",
     "prepublishOnly": "npm test && npm run build"
