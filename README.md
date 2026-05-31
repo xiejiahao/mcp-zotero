@@ -63,24 +63,51 @@ LLMs without filesystem access — including Claude Desktop, which connects to M
 
 ### Group Libraries
 
-By default, tools target your personal user library (`ZOTERO_LIBRARY_TYPE=user`, `ZOTERO_LIBRARY_ID=ZOTERO_USER_ID`). To make a Zotero group the server default, set:
+The Zotero Web API exposes two library surfaces with identical endpoint shapes:
+
+- `/users/<userId>/...` — your personal library (default)
+- `/groups/<groupId>/...` — a shared group library
+
+Every tool in this server can target either, controlled in two ways:
+
+**Server-default mode** — set `ZOTERO_LIBRARY_TYPE` + `ZOTERO_LIBRARY_ID` once, and every call routes to that library:
 
 ```bash
 export ZOTERO_LIBRARY_TYPE="group"
-export ZOTERO_LIBRARY_ID="5866639"
+export ZOTERO_LIBRARY_ID="5866639"     # the group ID, NOT your user ID
 ```
 
-Every Zotero tool also accepts per-call overrides:
+> ⚠️ **Set both together.** `ZOTERO_LIBRARY_TYPE=group` without `ZOTERO_LIBRARY_ID` is rejected at startup — group IDs are distinct numeric identifiers from user IDs, so silently falling back to `ZOTERO_USER_ID` would make every call 4xx. `ZOTERO_USER_ID` is still required (used by the `get_user_id` tool and as the user-library default for per-call overrides).
+
+**Per-call override mode** — leave the server on its default (or omit the env vars entirely) and pass `library_type` + `library_id` on individual tool calls. This lets a single MCP instance target multiple libraries without restart:
 
 ```json
 {
-  "query": "perovskite",
-  "library_type": "group",
-  "library_id": "5866639"
+  "tool": "add_items_by_doi",
+  "args": {
+    "dois": ["10.1103/RevModPhys.82.3045"],
+    "library_type": "group",
+    "library_id": "5866639",
+    "collection_key": "8RGSXA2G"
+  }
 }
 ```
 
-Use `library_type="user"` with your Zotero user ID for personal libraries, and `library_type="group"` with a Zotero group ID for shared group libraries.
+**Resolution precedence**: per-call args > server defaults > implicit defaults (`user`, `ZOTERO_USER_ID`).
+
+#### Finding your group ID
+
+```bash
+curl -H "Zotero-API-Key: $ZOTERO_API_KEY" \
+  https://api.zotero.org/users/$ZOTERO_USER_ID/groups \
+  | python3 -m json.tool | grep -E '"id"|"name"'
+```
+
+Group IDs appear in the `id` field of each returned group. The API key must include `Group Permissions: Read/Write` for any group you intend to write to (configurable at [zotero.org/settings/keys](https://www.zotero.org/settings/keys)).
+
+#### Storage note
+
+Group libraries have storage quota separate from the owner's personal account quota — PDFs attached via `add_items_by_doi` or `import_pdf_to_zotero` count against the group owner's plan, not the API key holder's. Useful when a personal library is full but a collaborative group still has headroom.
 
 ### Unsafe Operations
 
@@ -204,4 +231,15 @@ MIT - see [LICENSE](LICENSE) for details.
 
 ## Fork notes
 
-This fork adds Zotero group-library support on top of upstream Xevos117/mcp-zotero. Tools can target either personal `/users/<id>` libraries or shared `/groups/<id>` libraries via server defaults or per-call `library_type` / `library_id` overrides.
+This fork (`xiejiahao/mcp-zotero`, branch `feature/group-library-support`) adds Zotero group-library support on top of upstream [Xevos117/mcp-zotero](https://github.com/Xevos117/mcp-zotero) at tag-equivalent v1.0.9.
+
+**What changed**:
+
+- Every tool now accepts optional `library_type` + `library_id` args (see [Group Libraries](#group-libraries)).
+- Two new env vars `ZOTERO_LIBRARY_TYPE` / `ZOTERO_LIBRARY_ID` configure the server default library.
+- All `library("user", userId)` SDK calls and raw `users/<id>` URL templates are parameterized through a shared `LibraryContext` abstraction (`src/utils/library-resolver.ts`).
+- 9 new tests covering precedence, defensive validation, and group-URL emission across `pdf-uploader`, `zotero-fulltext`, `injector`. Total: 432 passing.
+
+**Back-compat**: zero behavior change for existing user-library deployments — old configs that only set `ZOTERO_API_KEY` + `ZOTERO_USER_ID` keep working, and the exported `handleToolCall` signature is preserved with new params appended optionally.
+
+**Related upstream work**: a similar feature is proposed in upstream [PR #7](https://github.com/Xevos117/mcp-zotero/pull/7) by @chrisawai. The two implementations are architecturally close (env defaults + per-call override); this fork additionally fails fast on `ZOTERO_LIBRARY_TYPE=group` with no `ZOTERO_LIBRARY_ID`, surfaces a specific error for user-override-against-group-default, and adds direct URL-emission tests for group libraries.

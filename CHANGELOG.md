@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] — Fork: xiejiahao/mcp-zotero feature/group-library-support
+
+### Added
+
+- **Group library support** — every tool can now target a Zotero group library (`/groups/<id>/...`) instead of being hard-coded to the personal user library (`/users/<id>/...`):
+  - Two new env vars `ZOTERO_LIBRARY_TYPE` (`"user"` | `"group"`, default `"user"`) and `ZOTERO_LIBRARY_ID` (defaults to `ZOTERO_USER_ID`) set the server default.
+  - Every tool's input schema gains optional `library_type` / `library_id` args that override the default for one call — lets a single MCP instance target multiple libraries (e.g. a staging group AND a final-output group) without restart.
+  - Resolution order: per-call args > server defaults > implicit (`user`, `ZOTERO_USER_ID`).
+- New helper module `src/utils/library-resolver.ts` exposing `LibraryContext`, `resolveLibrary(args, defaults)`, `libraryApiPath(lib)`, and `libraryParamsSchema` (zod fragment). Threaded through `server.ts`, `tools/index.ts`, all 15 tool handlers, `pdf-uploader.ts`, `zotero-fulltext.ts`, and the citation injector.
+
+### Changed
+
+- Internal helpers `downloadAndUploadPdf`, `putFulltext`, `fetchFulltext`, and `injectCitations` now take a `LibraryContext` object (one struct) instead of a bare `userId: string`, so cross-library write/read sequences (PDF upload + fulltext indexing, citation injection) honor the resolved library.
+- Citation injector URIs (`http://zotero.org/{users,groups}/<id>/items/<key>`) are emitted with the resolved library type so generated Word field codes resolve correctly for both user and group items.
+
+### Fixed
+
+- `ZOTERO_LIBRARY_TYPE=group` without `ZOTERO_LIBRARY_ID` would have silently fallen back to `ZOTERO_USER_ID` and routed all calls through `/groups/<userId>/...` (guaranteed 4xx). Now fails fast at server startup with an actionable error message.
+- `resolveLibrary` now distinguishes three under-specified-call cases instead of emitting a generic "library_id could not be resolved" error: group-override without id, user-override against group default (falls back to `ZOTERO_USER_ID` env, with a clear error if unset), and the original missing-default case.
+
+### Tests
+
+- Added 18 new tests (423 → 432 total):
+  - `library-resolver.test.ts`: precedence, defensive validation, group-default + user-override fallback.
+  - `zotero-fulltext.test.ts`: PUT URL routes through `/groups/<id>/` for group libraries.
+  - `pdf-uploader.test.ts`: upload-auth fetch hits `api.zotero.org/groups/.../file`.
+  - `injector.test.ts`: emitted field-code URIs use canonical `http://zotero.org/groups/<id>/items/<key>` form.
+  - `handlers.test.ts`: `get_user_id` returns env-provided `ZOTERO_USER_ID` when the server default is a group; errors when env is unset.
+
+### Back-compat
+
+Existing deployments that only set `ZOTERO_API_KEY` + `ZOTERO_USER_ID` need no config changes — the new env vars default the server to a user library targeting `ZOTERO_USER_ID`. The exported `handleToolCall(name, args, api, userId, unsafeOps)` signature is preserved; new `defaultLibrary?` param is appended optionally.
+
+### Related upstream work
+
+[PR #7 by @chrisawai](https://github.com/Xevos117/mcp-zotero/pull/7) (open since 2026-05-12) proposes the same feature with a very close design. This fork's incremental additions over PR #7: fail-fast on `ZOTERO_LIBRARY_TYPE=group` with no id, specific error message for user-override-against-group-default, direct URL-emission tests across `pdf-uploader` / `zotero-fulltext` / `injector`, and a single `LibraryContext` struct passed through internal helpers (vs PR #7's positional `libraryType` arg).
+
 ## [1.0.8] - 2026-03-03
 
 ### Fixed
