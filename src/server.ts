@@ -4,6 +4,7 @@ dotenv.config({ quiet: true });
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createRequire } from "module";
+import { pathToFileURL } from "url";
 import { ZoteroApiInterface } from "./types/zotero-types.js";
 import { registerAllTools } from "./tools/index.js";
 import { logger } from "./utils/logger.js";
@@ -21,7 +22,8 @@ export interface ZoteroServerOptions {
   defaultLibrary?: LibraryContext;
 }
 
-class ZoteroServer {
+// Exported for tests; the bin entrypoint is `main()` at the bottom of this file.
+export class ZoteroServer {
   private server: McpServer;
   private zoteroApi: ZoteroApiInterface;
   private userId: string;
@@ -53,17 +55,15 @@ class ZoteroServer {
     this.unsafeOps = parseUnsafeOperations(process.env.UNSAFE_OPERATIONS);
 
     if (options.zoteroApi) {
+      // Test branch: env validation is skipped, callers must provide defaults.
       this.userId = options.userId || "";
       this.zoteroApi = options.zoteroApi;
     } else {
       this.userId = process.env.ZOTERO_USER_ID || "";
       const apiKey = process.env.ZOTERO_API_KEY || "";
-      if (!apiKey || !this.userId) {
-        throw new Error(
-          "Missing ZOTERO_API_KEY or ZOTERO_USER_ID environment variables"
-        );
+      if (!apiKey) {
+        throw new Error("Missing ZOTERO_API_KEY environment variable.");
       }
-
       const require = createRequire(import.meta.url);
       const zoteroApiFactory = require("zotero-api-client/lib/main-node.cjs").default;
       this.zoteroApi = zoteroApiFactory(apiKey) as ZoteroApiInterface;
@@ -75,31 +75,29 @@ class ZoteroServer {
         `Invalid ZOTERO_LIBRARY_TYPE '${envLibraryType}'. Must be 'user' or 'group'.`
       );
     }
-
     const envLibraryId = process.env.ZOTERO_LIBRARY_ID;
 
-    // Reject the silent-misrouting trap: ZOTERO_LIBRARY_TYPE=group without
-    // ZOTERO_LIBRARY_ID would otherwise fall back to ZOTERO_USER_ID, and every
-    // Zotero API call would hit /groups/<userId>/... (guaranteed 4xx). Fail
-    // fast at startup with an actionable message.
+    // Reject the silent-misrouting trap before falling through to the generic
+    // "missing library configuration" error — when a user explicitly opts into
+    // group mode, the actionable error names that mistake specifically.
     if (envLibraryType === "group" && !envLibraryId && !options.defaultLibrary) {
       throw new Error(
-        "ZOTERO_LIBRARY_TYPE=group requires ZOTERO_LIBRARY_ID to be set. " +
-        "Your Zotero user ID is not a valid group library ID — group IDs are " +
-        "distinct numeric identifiers; list your groups via " +
-        "https://api.zotero.org/users/<your-user-id>/groups."
+        "ZOTERO_LIBRARY_TYPE=group requires ZOTERO_LIBRARY_ID. Group library IDs " +
+          "are distinct from user IDs; list yours via " +
+          "https://api.zotero.org/users/<your-user-id>/groups."
       );
     }
 
-    this.defaultLibrary =
-      options.defaultLibrary ?? {
-        type: envLibraryType,
-        id: envLibraryId ?? this.userId,
-      };
+    this.defaultLibrary = options.defaultLibrary ?? {
+      type: envLibraryType,
+      id: envLibraryId ?? this.userId,
+    };
 
-    if (!this.defaultLibrary.id && !options.zoteroApi) {
+    if (!this.defaultLibrary.id) {
       throw new Error(
-        "Missing Zotero library ID. Set ZOTERO_LIBRARY_ID, or set ZOTERO_USER_ID for the default user library."
+        "Missing library configuration. Set ZOTERO_USER_ID for a personal-library " +
+          "deployment, or ZOTERO_LIBRARY_ID (with ZOTERO_LIBRARY_TYPE=group) for a " +
+          "group-library deployment."
       );
     }
   }
@@ -132,4 +130,11 @@ async function main() {
   }
 }
 
-main();
+// Auto-start only when this file is the process entrypoint (i.e. invoked as
+// `node build/server.js`), not when imported by tests or other modules.
+const isDirectInvocation =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isDirectInvocation) {
+  main();
+}
