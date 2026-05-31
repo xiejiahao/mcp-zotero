@@ -45,6 +45,21 @@ const handlers: Record<string, ToolHandler> = {
   delete_items: handleDeleteItems,
 };
 
+/**
+ * Dispatch a Zotero tool call.
+ *
+ * Library precedence:
+ *   1. per-call `args.library_type` / `args.library_id`
+ *   2. `defaultLibrary` (preferred — set by the server at startup)
+ *   3. `{ type: "user", id: userId }` — legacy back-compat path
+ *
+ * The legacy `userId` parameter (5th position) is preserved so older callers
+ * — including the existing 100+ test invocations in `handlers.test.ts` — keep
+ * working unchanged. When `defaultLibrary` is omitted, this function builds
+ * `{ type: "user", id: userId }` for you. **Pass `defaultLibrary` explicitly**
+ * if your server targets a group library, otherwise calls will silently
+ * misroute through `/users/<groupId>/...` and 4xx at Zotero.
+ */
 export async function handleToolCall(
   name: string,
   args: Record<string, unknown>,
