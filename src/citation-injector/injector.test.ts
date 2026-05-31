@@ -60,6 +60,7 @@ async function setupJsZipMock(documentXml: string) {
 }
 
 const TEST_USER_ID = "12345";
+const TEST_LIBRARY = { type: "user" as const, id: TEST_USER_ID };
 
 // Mock returns Zotero-format data (injector converts to CSL internally)
 const defaultZoteroData = {
@@ -92,7 +93,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -124,7 +125,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -146,7 +147,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -168,7 +169,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -195,7 +196,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -220,7 +221,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -239,7 +240,7 @@ describe("injectCitations", () => {
     const getStub = vi.fn().mockResolvedValue(defaultZoteroData);
     const api = createMockZoteroApi(getStub);
 
-    await injectCitations("/tmp/test.docx", api, TEST_USER_ID, "apa");
+    await injectCitations("/tmp/test.docx", api, TEST_LIBRARY, "apa");
 
     const writeCall = zipMock.file.mock.calls.find(
       (c: unknown[]) => c[0] === "word/document.xml" && c.length === 2
@@ -262,7 +263,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "ieee"
     );
 
@@ -290,7 +291,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "vancouver"
     );
 
@@ -314,7 +315,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "vancouver"
     );
 
@@ -335,7 +336,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -359,7 +360,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -390,7 +391,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "ieee"
     );
 
@@ -422,7 +423,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -452,7 +453,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "ieee"
     );
 
@@ -486,7 +487,7 @@ describe("injectCitations", () => {
     const result = await injectCitations(
       "/tmp/test.docx",
       api,
-      TEST_USER_ID,
+      TEST_LIBRARY,
       "apa"
     );
 
@@ -511,7 +512,7 @@ describe("injectCitations", () => {
     const api = createMockZoteroApi(getStub);
 
     await expect(
-      injectCitations("/tmp/bad.docx", api, TEST_USER_ID, "apa")
+      injectCitations("/tmp/bad.docx", api, TEST_LIBRARY, "apa")
     ).rejects.toThrow("Invalid .docx file: word/document.xml not found");
   });
 });

@@ -73,6 +73,18 @@ describe("get_collections", () => {
     expect(parsed).toEqual([collectionFixture]);
   });
 
+  it("targets a group library when library override is provided", async () => {
+    const { mock, libraryStub } = createZoteroApiMock([collectionFixture]);
+    await handleToolCall(
+      "get_collections",
+      { library_type: "group", library_id: "5866639" },
+      mock,
+      TEST_USER_ID
+    );
+
+    expect(libraryStub).toHaveBeenCalledWith("group", "5866639");
+  });
+
   it("returns error with suggestion when no collections found", async () => {
     const { mock } = createZoteroApiMock([]);
     const result = await handleToolCall("get_collections", {}, mock, TEST_USER_ID);
@@ -582,6 +594,44 @@ describe("add_items_by_doi", () => {
     expect(parsed.success[0].doi).toBe("10.1234/test");
     expect(parsed.success[0].item_key).toBe("ITEM001");
     expect(parsed.failed).toHaveLength(0);
+  });
+
+  it("creates DOI items in a group library when library override is provided", async () => {
+    const { resolveDois } = await import("../utils/doi-resolver.js");
+    vi.mocked(resolveDois).mockResolvedValueOnce({
+      success: [
+        {
+          doi: "10.1234/group",
+          data: {
+            type: "article-journal",
+            title: "Group Paper",
+            DOI: "10.1234/group",
+          },
+        },
+      ],
+      failed: [],
+    });
+
+    const writeData = {
+      isSuccess: true,
+      data: [{ key: "GRP001", title: "Group Paper" }],
+      errors: {},
+    };
+    const { mock, libraryStub } = createZoteroApiMock([], writeData);
+
+    await handleToolCall(
+      "add_items_by_doi",
+      {
+        dois: ["10.1234/group"],
+        library_type: "group",
+        library_id: "5866639",
+        auto_attach_pdf: false,
+      },
+      mock,
+      TEST_USER_ID
+    );
+
+    expect(libraryStub).toHaveBeenCalledWith("group", "5866639");
   });
 
   it("handles partially failed DOIs", async () => {
@@ -1821,7 +1871,7 @@ describe("import_pdf_to_zotero", () => {
 
     expect(vi.mocked(downloadAndUploadPdf)).toHaveBeenCalledWith(
       expect.anything(), // zoteroApi proxy
-      TEST_USER_ID,
+      { type: "user", id: TEST_USER_ID },
       "test-api-key",
       {
         url: "https://example.com/paper.pdf",

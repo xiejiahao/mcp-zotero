@@ -78,8 +78,11 @@ export function createZoteroApiMock(
   });
 
   const chainable: Record<string, unknown> = {};
+  let mock: Record<string, unknown>;
+  const libraryStub = vi.fn(() => mock);
   const handler: ProxyHandler<Record<string, unknown>> = {
     get(_target, prop) {
+      if (prop === "library") return libraryStub;
       if (prop === "get") return getStub;
       if (prop === "post") return postStub;
       if (prop === "delete") return deleteStub;
@@ -88,7 +91,7 @@ export function createZoteroApiMock(
     },
   };
 
-  const mock = new Proxy(chainable, handler);
+  mock = new Proxy(chainable, handler);
 
-  return { mock, getStub, postStub, deleteStub };
+  return { mock, getStub, postStub, deleteStub, libraryStub };
 }

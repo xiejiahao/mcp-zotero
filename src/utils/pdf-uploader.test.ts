@@ -12,6 +12,7 @@ vi.mock("./zotero-fulltext.js", () => ({
 
 const TEST_USER_ID = "12345";
 const TEST_API_KEY = "test-api-key";
+const TEST_LIBRARY = { type: "user" as const, id: TEST_USER_ID };
 const pdfBuffer = Buffer.from("%PDF-1.4 fake-pdf-content");
 
 function mockFetchChain(overrides?: {
@@ -86,7 +87,7 @@ describe("downloadAndUploadPdf", () => {
     };
     const { mock } = createZoteroApiMock([], writeData);
 
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -104,7 +105,7 @@ describe("downloadAndUploadPdf", () => {
     );
 
     const { mock } = createZoteroApiMock([]);
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -122,7 +123,7 @@ describe("downloadAndUploadPdf", () => {
     );
 
     const { mock } = createZoteroApiMock([]);
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/forbidden.pdf",
     });
 
@@ -154,7 +155,7 @@ describe("downloadAndUploadPdf", () => {
     };
     const { mock } = createZoteroApiMock([], writeData);
 
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -176,7 +177,7 @@ describe("downloadAndUploadPdf", () => {
     };
     const { mock } = createZoteroApiMock([], writeData);
 
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -199,7 +200,7 @@ describe("downloadAndUploadPdf", () => {
     };
     const { mock } = createZoteroApiMock([], writeData);
 
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/corrupt.pdf",
     });
 
@@ -219,7 +220,7 @@ describe("downloadAndUploadPdf", () => {
     };
     const { mock, postStub } = createZoteroApiMock([], writeData);
 
-    await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
       parentItem: "PARENT1",
     });
@@ -245,7 +246,7 @@ describe("downloadAndUploadPdf", () => {
     );
 
     const { mock } = createZoteroApiMock([]);
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -273,7 +274,7 @@ describe("downloadAndUploadPdf", () => {
     );
 
     const { mock } = createZoteroApiMock([]);
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -306,7 +307,7 @@ describe("downloadAndUploadPdf", () => {
     };
     const { mock } = createZoteroApiMock([], writeData);
 
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -336,7 +337,7 @@ describe("downloadAndUploadPdf", () => {
     const { mock, postStub } = createZoteroApiMock([]);
     postStub.mockRejectedValueOnce(new Error("Connection refused"));
 
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -370,7 +371,7 @@ describe("downloadAndUploadPdf", () => {
     };
     const { mock } = createZoteroApiMock([], writeData);
 
-    const result = await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    const result = await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
@@ -393,7 +394,7 @@ describe("downloadAndUploadPdf", () => {
     };
     const { mock } = createZoteroApiMock([], writeData);
 
-    await downloadAndUploadPdf(mock, TEST_USER_ID, TEST_API_KEY, {
+    await downloadAndUploadPdf(mock, TEST_LIBRARY, TEST_API_KEY, {
       url: "https://example.com/paper.pdf",
     });
 
