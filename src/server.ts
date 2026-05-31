@@ -76,10 +76,25 @@ class ZoteroServer {
       );
     }
 
+    const envLibraryId = process.env.ZOTERO_LIBRARY_ID;
+
+    // Reject the silent-misrouting trap: ZOTERO_LIBRARY_TYPE=group without
+    // ZOTERO_LIBRARY_ID would otherwise fall back to ZOTERO_USER_ID, and every
+    // Zotero API call would hit /groups/<userId>/... (guaranteed 4xx). Fail
+    // fast at startup with an actionable message.
+    if (envLibraryType === "group" && !envLibraryId && !options.defaultLibrary) {
+      throw new Error(
+        "ZOTERO_LIBRARY_TYPE=group requires ZOTERO_LIBRARY_ID to be set. " +
+        "Your Zotero user ID is not a valid group library ID — group IDs are " +
+        "distinct numeric identifiers; list your groups via " +
+        "https://api.zotero.org/users/<your-user-id>/groups."
+      );
+    }
+
     this.defaultLibrary =
       options.defaultLibrary ?? {
         type: envLibraryType,
-        id: process.env.ZOTERO_LIBRARY_ID ?? this.userId,
+        id: envLibraryId ?? this.userId,
       };
 
     if (!this.defaultLibrary.id && !options.zoteroApi) {
