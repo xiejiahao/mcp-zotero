@@ -56,8 +56,31 @@ LLMs without filesystem access — including Claude Desktop, which connects to M
 |---|---|---|
 | `ZOTERO_API_KEY` | Yes | API key for Zotero Web API v3. Create one at [zotero.org/settings/keys](https://www.zotero.org/settings/keys) with library read/write and file access permissions. |
 | `ZOTERO_USER_ID` | Yes | Your Zotero numeric user ID. Retrieve it with `curl -H "Zotero-API-Key: KEY" https://api.zotero.org/keys/current`. |
+| `ZOTERO_LIBRARY_TYPE` | No | Default library type for all tools: `user` or `group`. Defaults to `user`. |
+| `ZOTERO_LIBRARY_ID` | No | Default library ID for all tools. For `user`, this is your Zotero user ID; for `group`, this is the Zotero group ID. Defaults to `ZOTERO_USER_ID`. |
 | `UNPAYWALL_EMAIL` | No | Email for Unpaywall API requests ([rate-limit policy](https://unpaywall.org/products/api)). Enables OA PDF lookup in `add_items_by_doi` and `find_and_attach_pdfs`. If not set, OA PDF features are silently skipped. |
 | `UNSAFE_OPERATIONS` | No | Controls destructive operations (deletion). See [Unsafe Operations](#unsafe-operations) below. Default: `none` (all deletions blocked). |
+
+### Group Libraries
+
+By default, tools target your personal user library (`ZOTERO_LIBRARY_TYPE=user`, `ZOTERO_LIBRARY_ID=ZOTERO_USER_ID`). To make a Zotero group the server default, set:
+
+```bash
+export ZOTERO_LIBRARY_TYPE="group"
+export ZOTERO_LIBRARY_ID="5866639"
+```
+
+Every Zotero tool also accepts per-call overrides:
+
+```json
+{
+  "query": "perovskite",
+  "library_type": "group",
+  "library_id": "5866639"
+}
+```
+
+Use `library_type="user"` with your Zotero user ID for personal libraries, and `library_type="group"` with a Zotero group ID for shared group libraries.
 
 ### Unsafe Operations
 
@@ -165,7 +188,7 @@ claude mcp add-json "zotero" '{"command":"npx","args":["tsx","src/server.ts"],"e
 ```bash
 npm install
 npm run build          # Compile TypeScript
-npm test               # Run tests (vitest, 404 tests)
+npm test               # Run tests (vitest, 423 tests)
 npx tsx src/server.ts  # Run directly without building
 ```
 
@@ -178,3 +201,7 @@ npx @modelcontextprotocol/inspector npx tsx src/server.ts
 ## License
 
 MIT - see [LICENSE](LICENSE) for details.
+
+## Fork notes
+
+This fork adds Zotero group-library support on top of upstream Xevos117/mcp-zotero. Tools can target either personal `/users/<id>` libraries or shared `/groups/<id>` libraries via server defaults or per-call `library_type` / `library_id` overrides.
